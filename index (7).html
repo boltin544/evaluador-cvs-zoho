@@ -1,0 +1,1295 @@
+<!doctype html><html><head><meta charset=utf8><meta name="robots" content="noindex,nofollow"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Evaluador de CVs Zoho</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: panel de configuración a la izquierda (puesto, zona, pesos) + área de trabajo a la derecha (carga de CVs, ranking expandible). Se apila en móvil. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --sunken:#e9ecf2; --fg:#151a25; --muted:#586073; --line:#d6dae3;
+  --accent:#2445c4; --accent-fg:#ffffff; --accent-soft:#e3e8fb;
+  --good:#1b7547; --good-soft:#dff3e8; --warn:#9a5c00; --warn-soft:#fbefd9; --bad:#b3261e; --bad-soft:#fbe3e1;
+  --f-display:"Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --f-body:"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f121a; --surface:#161b25; --sunken:#0b0e14; --fg:#e6e9f0; --muted:#98a0b3; --line:#283043;
+  --accent:#8299ff; --accent-fg:#0d1020; --accent-soft:#1d2546;
+  --good:#52c48d; --good-soft:#16301f; --warn:#e3a646; --warn-soft:#33270f; --bad:#f2766a; --bad-soft:#3a1916;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0f121a; --surface:#161b25; --sunken:#0b0e14; --fg:#e6e9f0; --muted:#98a0b3; --line:#283043;
+  --accent:#8299ff; --accent-fg:#0d1020; --accent-soft:#1d2546;
+  --good:#52c48d; --good-soft:#16301f; --warn:#e3a646; --warn-soft:#33270f; --bad:#f2766a; --bad-soft:#3a1916;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;padding:24px 20px 48px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:28px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700}
+h3{font-size:13px;font-family:var(--f-body);font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.lede{color:var(--muted);max-width:68ch;margin:6px 0 0}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.status-line{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--good)}
+.dot.off{background:var(--warn)}
+
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.side{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
+@media (max-width:900px){.side{position:static}}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+input[type=text],textarea,select{font:inherit;font-size:14px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{resize:vertical;min-height:70px}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible,.drop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{font-size:12px;color:var(--muted);font-weight:400}
+
+.weights{display:flex;flex-direction:column;gap:10px}
+.w-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
+.w-head button{color:var(--accent);padding:4px 6px;font-size:13px}
+.w-auto{margin:0;font-size:12.5px;line-height:1.45;background:var(--accent-soft);border-radius:8px;padding:8px 10px}
+.w-auto.err{background:var(--warn-soft)}
+.w-row{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:8px;align-items:center;font-size:13px}
+.w-row input[type=range]{width:100%;accent-color:var(--accent)}
+.w-val{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
+.w-sum{display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.w-sum b{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+button{font:inherit;font-size:14px;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.primary:hover:not(:disabled){filter:brightness(1.08);color:var(--accent-fg)}
+button.ghost{border-color:transparent;background:transparent;padding:6px 8px;font-weight:500;color:var(--muted)}
+button.danger:hover:not(:disabled){border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.drop{border:1.5px dashed var(--line);border-radius:var(--r);padding:22px;text-align:center;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:6px;align-items:center}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop strong{font-size:15px}
+.paste{display:flex;flex-direction:column;gap:8px}
+details.paste-box > summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);list-style:none}
+details.paste-box > summary::-webkit-details-marker{display:none}
+details.paste-box[open] > summary{margin-bottom:10px}
+
+.banner{border-radius:8px;padding:10px 12px;font-size:13px;background:var(--warn-soft);color:var(--fg);border:1px solid var(--warn)}
+.banner.info{background:var(--accent-soft);border-color:var(--accent)}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.progress{font-size:13px;color:var(--muted);font-family:var(--f-mono)}
+
+.rank{display:flex;flex-direction:column;gap:8px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.row-del{display:flex;align-items:center;padding-right:12px}
+.row > .detail,.row > .row-foot{grid-column:1/-1}
+.row.example{border-style:dashed}
+.row-head{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:12px 14px;cursor:pointer;width:100%;background:none;border:0;border-radius:0;text-align:left;font-weight:400;color:var(--fg)}
+.row-head:hover:not(:disabled){color:var(--fg);background:var(--bg)}
+.pos{font-family:var(--f-display);font-size:22px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.who{min-width:0;display:flex;flex-direction:column;gap:3px}
+.who .name{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--sunken);color:var(--muted);white-space:nowrap}
+.chip.good{background:var(--good-soft);color:var(--good)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.acc{background:var(--accent-soft);color:var(--accent)}
+.spark{display:flex;gap:3px;align-items:flex-end;height:30px}
+.spark i{display:block;width:7px;border-radius:2px 2px 0 0;background:var(--muted);min-height:2px}
+.spark i.good{background:var(--good)} .spark i.warn{background:var(--warn)} .spark i.bad{background:var(--bad)}
+.total{display:flex;flex-direction:column;align-items:flex-end;min-width:72px}
+.total b{font-family:var(--f-display);font-size:28px;font-variant-numeric:tabular-nums;line-height:1}
+.total b.good{color:var(--good)} .total b.warn{color:var(--warn)} .total b.bad{color:var(--bad)}
+.total span{font-size:11px;color:var(--muted);font-family:var(--f-mono)}
+@media (max-width:560px){
+  .row-head{grid-template-columns:32px minmax(0,1fr) auto;gap:10px}
+  .spark{display:none}
+  .pos{font-size:18px}
+}
+
+.detail{border-top:1px solid var(--line);padding:16px 18px 18px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px}
+@media (max-width:760px){.detail{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.summary{margin:0;max-width:65ch}
+.crit{display:flex;flex-direction:column;gap:9px}
+.c-item{display:flex;flex-direction:column;gap:3px}
+.c-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-size:13px;font-weight:600}
+.c-top span{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:500;color:var(--muted);white-space:nowrap}
+.bar{height:6px;background:var(--sunken);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px}
+.bar i.good{background:var(--good)} .bar i.warn{background:var(--warn)} .bar i.bad{background:var(--bad)}
+.c-why{font-size:12.5px;color:var(--muted)}
+ul.l{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+ul.l.pro li::marker{color:var(--good)}
+ul.l.con li::marker{color:var(--warn)}
+.alerts{background:var(--bad-soft);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.alerts h3{color:var(--bad)}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.row-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:0 18px 16px}
+.confirm{display:flex;gap:8px;align-items:center;font-size:13px}
+
+.verdict{gap:16px}
+.v-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.v-pick{display:flex;flex-direction:column;gap:4px}
+.v-pick .eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+.v-pick .v-name{font-family:var(--f-display);font-size:30px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+.v-pick .v-line{font-size:16px;max-width:65ch;margin:0}
+.v-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px}
+@media (max-width:760px){.v-grid{grid-template-columns:minmax(0,1fr)}}
+.v-block{display:flex;flex-direction:column;gap:6px;min-width:0}
+.v-block p{margin:0;max-width:65ch}
+.v-alt{background:var(--sunken);border-radius:8px;padding:10px 12px}
+.v-desc{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.v-desc div{display:grid;grid-template-columns:minmax(110px,180px) minmax(0,1fr);gap:10px}
+@media (max-width:520px){.v-desc div{grid-template-columns:minmax(0,1fr);gap:0}}
+.v-desc b{font-weight:600}
+.v-desc span{color:var(--muted)}
+.v-thinking{font-size:14px;color:var(--muted)}
+.empty{padding:26px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r);font-size:14px}
+.err-text{color:var(--bad);font-size:13px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:14px;z-index:9;max-width:calc(100% - 32px)}
+@media (prefers-reduced-motion:no-preference){.row-head,.bar i{transition:background .15s, width .3s}}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Evaluador de CVs Zoho</h1>
+      <p class="lede">Cargá los currículums, definí el puesto y los pesos. Claude puntúa cada criterio de 0 a 100 y el ranking se recalcula al instante cuando cambiás los pesos.</p>
+    </div>
+    <div class="status-line" id="saveStatus"><span class="dot" id="saveDot"></span><span id="saveText">Conectando…</span></div>
+  </header>
+
+  <div class="grid">
+    <aside class="panel side" aria-label="Configuración de la búsqueda">
+      <h2>Búsqueda</h2>
+      <label class="f" for="puesto">Puesto / rol buscado
+        <textarea id="puesto" rows="4" placeholder="Ej: Consultor Zoho Semi-Sr. Implementaciones de Zoho CRM y Creator, desarrollo en Deluge, integraciones vía API, relevamiento con clientes."></textarea>
+      </label>
+      <label class="f" for="zona">Zona de referencia
+        <input type="text" id="zona" placeholder="Ej: CABA, Argentina">
+      </label>
+      <label class="f" for="modalidad">Modalidad
+        <select id="modalidad">
+          <option value="Híbrido">Híbrido</option>
+          <option value="Presencial">Presencial</option>
+          <option value="Remoto">Remoto</option>
+        </select>
+      </label>
+
+      <div class="w-head"><h3>Pesos de cada criterio</h3><button type="button" class="ghost" id="suggestW" disabled>Sugerir según el puesto</button></div>
+      <p class="w-auto" id="wAuto" hidden></p>
+      <div class="weights" id="weights"></div>
+      <div class="w-sum" id="wSum"><span>Suma</span><b id="wSumVal">105</b></div>
+      <div class="btns">
+        <button type="button" id="normBtn">Ajustar a 100%</button>
+        <button type="button" class="ghost" id="resetW">Restablecer</button>
+      </div>
+      <p class="hint" id="wNote">Al escribir el puesto, Claude sugiere los pesos automáticamente; después podés moverlos. No tienen que sumar 100: cuentan en proporción y el puntaje final siempre queda sobre 100. Cambiarlos reordena el ranking sin volver a evaluar. Cambiar el puesto, la zona o la modalidad requiere re-evaluar.</p>
+    </aside>
+
+    <main class="col" style="gap:20px">
+      <section class="panel" aria-label="Cargar currículums">
+        <h2>Cargar CVs</h2>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Elegir archivos de CV">
+          <strong>Soltá los archivos acá o hacé clic para elegirlos</strong>
+          <span class="hint">PDF, Word (.docx) o texto. Podés cargar varios a la vez.</span>
+        </div>
+        <input type="file" id="fileIn" class="visually-hidden" multiple accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+        <details class="paste-box">
+          <summary>O pegá el texto de un CV</summary>
+          <div class="paste">
+            <input type="text" id="pasteName" placeholder="Nombre o referencia (opcional)">
+            <textarea id="pasteText" rows="6" placeholder="Pegá aquí el texto completo del CV"></textarea>
+            <div class="btns"><button type="button" id="pasteAdd">Agregar a la lista</button></div>
+          </div>
+        </details>
+        <div class="banner" id="noSample" hidden>La evaluación con IA no está activada: falta cargar la API key. Recargá la página para ingresarla.</div>
+        <div class="banner info" id="staleBanner" hidden>Cambiaste el puesto, la zona o la modalidad. Los puntajes actuales son de la configuración anterior. <button type="button" id="reevalAll" style="margin-left:6px">Re-evaluar todos</button></div>
+        <div class="toolbar">
+          <div class="btns">
+            <button type="button" class="primary" id="evalBtn" disabled>Evaluar pendientes</button>
+            <button type="button" id="stopBtn" hidden>Detener</button>
+          </div>
+          <span class="progress" id="progress" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="col" aria-label="Ranking de candidatos">
+        <div class="toolbar">
+          <h2 id="rankTitle">Ranking</h2>
+          <div class="btns">
+            <button type="button" class="primary" id="pdfBtn" disabled title="Un solo PDF con la comparativa, la recomendación y el detalle de cada candidato">Exportar todo + comparativa (PDF)</button>
+            <button type="button" id="csvBtn" disabled>Exportar CSV</button>
+            <span id="clearWrap"><button type="button" class="ghost danger" id="clearBtn" disabled>Borrar todo</button></span>
+          </div>
+        </div>
+        <div class="rank" id="rank"></div>
+      </section>
+
+      <section class="panel verdict" id="verdict" aria-label="Recomendación final" aria-live="polite"></section>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js"></script>
+<script>
+/* Capa de compatibilidad (versión widget de Zoho Recruit): llama a la API de Anthropic directamente desde el navegador,
+   guarda en este navegador y descarga archivos.
+   ATENCIÓN: la API key viaja desde el navegador. Si se escribe en CONFIG.API_KEY, la ve cualquiera que abra la página.
+   Dejándola vacía, cada persona carga su propia key la primera vez y queda guardada solo en su navegador. */
+(() => {
+  "use strict";
+  if (window.claude) return;
+  const CONFIG = {
+    API_KEY: "",                              // opcional: key compartida (visible para quien inspeccione la página)
+    MODEL_DEFAULT: "claude-sonnet-5-5",       // evaluación de CVs y recomendación final
+    MODEL_QUICK: "claude-haiku-5-5",          // sugerencia de pesos
+    API_URL: "https://api.anthropic.com/v1/messages",
+  };
+  const KEY_STORE = "evcv_api_key", PFX = "evcv:";
+  let key = CONFIG.API_KEY || "", readyP = null;
+  if (!key){ try { key = localStorage.getItem(KEY_STORE) || ""; } catch(_){} }
+
+  function askKey(msg){
+    return new Promise(resolve => {
+      const ov = document.createElement("div");
+      ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "API key");
+      ov.style.cssText = "position:fixed;inset:0;z-index:50;background:rgba(15,18,26,.55);display:flex;align-items:center;justify-content:center;padding:20px";
+      ov.innerHTML = '<form style="background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:22px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px">' +
+        '<h2 style="margin:0">Evaluador de CVs Zoho</h2>' +
+        '<p class="hint" style="margin:0">Para evaluar con IA, pegá tu API key de Anthropic. Se guarda solo en este navegador.</p>' +
+        '<label class="f" style="display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600">API key<input type="password" autocomplete="off" required placeholder="sk-ant-..." style="font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)"></label>' +
+        '<p class="err-text" style="margin:0;min-height:1.2em"></p><div class="btns"><button class="primary" type="submit">Guardar</button><button type="button" data-skip>Seguir sin IA</button></div></form>';
+      document.body.appendChild(ov);
+      const form = ov.querySelector("form"), input = ov.querySelector("input"), err = ov.querySelector(".err-text");
+      err.textContent = msg || ""; input.focus();
+      form.onsubmit = e => { e.preventDefault(); ov.remove(); resolve(input.value.trim()); };
+      ov.querySelector("[data-skip]").onclick = () => { ov.remove(); resolve(""); };
+    });
+  }
+  function ensureKey(){
+    if (readyP) return readyP;
+    readyP = (async () => {
+      if (!key){
+        const k = await askKey("");
+        if (!k) return false;
+        key = k; try { localStorage.setItem(KEY_STORE, k); } catch(_){}
+      }
+      return true;
+    })();
+    return readyP;
+  }
+  function extractJson(text){
+    const s = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+    try { return JSON.parse(s); } catch(_){}
+    const i = s.indexOf("{"), j = s.lastIndexOf("}");
+    if (i >= 0 && j > i){ try { return JSON.parse(s.slice(i, j + 1)); } catch(_){} }
+    return undefined;
+  }
+  const sample = {
+    async json(prompt, opts = {}){
+      const sig = opts.signal;
+      if (sig?.aborted) throw { code:"cancelled" };
+      const ctl = new AbortController(), onAbort = () => ctl.abort();
+      sig?.addEventListener("abort", onAbort);
+      let res, data = null;
+      try {
+        res = await fetch(CONFIG.API_URL, {
+          method:"POST", signal:ctl.signal,
+          headers:{ "content-type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true" },
+          body: JSON.stringify({ model: opts.modelTier === "quick" ? CONFIG.MODEL_QUICK : CONFIG.MODEL_DEFAULT, max_tokens:4096, messages:[{ role:"user", content:prompt }] }),
+        });
+        data = await res.json().catch(() => null);
+      } catch(_){
+        if (ctl.signal.aborted) throw { code:"cancelled" };
+        throw { code:"network", message:"No se pudo conectar con la API de Anthropic." };
+      } finally { sig?.removeEventListener("abort", onAbort); }
+      if (!res.ok){
+        const msg = String(data?.error?.message || "");
+        if (res.status === 401 || res.status === 403){ if (!CONFIG.API_KEY){ key = ""; readyP = null; try { localStorage.removeItem(KEY_STORE); } catch(_){} } throw { code:"session_expired", message:"API key inválida." }; }
+        if (res.status === 429) throw { code:"rate_limited" };
+        if (res.status === 413 || /too long|too large|exceed/i.test(msg)) throw { code:"prompt_too_large" };
+        throw { code:"unavailable", message:msg };
+      }
+      if (data?.stop_reason === "refusal") throw { code:"refused" };
+      const text = (data?.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+      if (!text.trim()) throw { code:"empty_completion" };
+      const v = extractJson(text);
+      if (!v || typeof v !== "object") throw { code:"invalid_json" };
+      return v;
+    }
+  };
+
+  /* Guardado local con la misma forma de db que usa la página (doc, collection, get, set, delete). */
+  let storageOk = true;
+  try { localStorage.setItem(PFX + "t", "1"); localStorage.removeItem(PFX + "t"); } catch(_){ storageOk = false; }
+  const snap = v => ({ exists: v !== null, data: () => v });
+  const readKey = k => { try { const t = localStorage.getItem(k); return t === null ? null : JSON.parse(t); } catch(_){ return null; } };
+  const docRef = p => ({
+    async get(){ return snap(readKey(PFX + p)); },
+    async set(v){ try { localStorage.setItem(PFX + p, JSON.stringify(v)); } catch(e){ throw { code:"quota_exceeded", message:String(e && e.message || e) }; } },
+    async delete(){ try { localStorage.removeItem(PFX + p); } catch(_){} },
+    collection(name){
+      const cp = p + "/" + name;
+      return {
+        async get(){
+          const docs = [];
+          for (let i = 0; i < localStorage.length; i++){
+            const k = localStorage.key(i);
+            if (!k.startsWith(PFX + cp + "/")) continue;
+            if (k.slice((PFX + cp + "/").length).includes("/")) continue;
+            const v = readKey(k); if (v !== null) docs.push(snap(v));
+          }
+          return { docs };
+        },
+        doc: id => docRef(cp + "/" + id),
+      };
+    },
+  });
+  const db = { doc: docRef };
+  const user = { id: async () => "local" };
+  const downloads = {
+    async save({ filename, data }){
+      const blob = data instanceof Blob ? data : new Blob([data], { type:"application/octet-stream" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      return { status:"saved" };
+    }
+  };
+  window.claude = { use: async name => {
+    if (name === "sample"){ return (await ensureKey()) ? sample : null; }
+    if (name === "db") return storageOk ? db : null;
+    if (name === "user") return storageOk ? user : null;
+    if (name === "downloads") return downloads;
+    return null;
+  } };
+})();
+</script>
+<script>
+(() => {
+"use strict";
+
+const CRITERIA = [
+  { key:"seniority",   label:"Seniority",               def:15 },
+  { key:"zoho",        label:"Ecosistema Zoho",         def:30 },
+  { key:"ubicacion",   label:"Ubicación",               def:10 },
+  { key:"experiencia", label:"Experiencia previa",      def:20 },
+  { key:"hard",        label:"Hard skills",             def:15 },
+  { key:"estudios",    label:"Estudios y formación",    def:5  },
+  { key:"soft",        label:"Soft skills",             def:5  },
+  { key:"fit",         label:"Fit cultural / extras",   def:5  },
+];
+const MAX_CV_CHARS = 30000;
+const CONCURRENCY = 2;
+
+const state = {
+  config: { puesto:"", zona:"", modalidad:"Híbrido", pesosPara:"", pesosMotivo:"", pesos: Object.fromEntries(CRITERIA.map(c => [c.key, c.def])) },
+  cands: new Map(),      // id -> candidate
+  open: new Set(),
+  confirmDel: null,
+  confirmClear: false,
+  running: false,
+};
+let db = null, uid = null, sample = null, downloads = null;
+let controllers = new Set();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const band = s => s >= 75 ? "good" : s >= 55 ? "warn" : "bad";
+const bandLabel = s => s >= 75 ? "Recomendado" : s >= 55 ? "A evaluar" : "Bajo ajuste";
+const newId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const cfgKey = cfg => [cfg.puesto.trim(), cfg.zona.trim(), cfg.modalidad].join("|");
+
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2600);
+}
+
+/* ---------- Ejemplo (se muestra solo si no hay candidatos propios) ---------- */
+const EXAMPLE = {
+  id:"ejemplo", archivo:"ejemplo.pdf", estado:"listo", example:true,
+  eval:{
+    nombre:"Candidata de ejemplo", ubicacion:"Rosario, Santa Fe", seniority_detectado:"Semi-Sr", anios_experiencia:4,
+    apps_zoho:["Zoho CRM","Zoho Creator","Zoho Analytics"],
+    puntajes:{
+      seniority:{score:85,motivo:"4 años de experiencia, 2 de ellos liderando implementaciones pequeñas."},
+      zoho:{score:78,motivo:"CRM y Creator en proyectos reales con Deluge; Analytics solo a nivel reportes."},
+      ubicacion:{score:62,motivo:"A 300 km de la zona de referencia; viable si el híbrido es flexible."},
+      experiencia:{score:74,motivo:"Partner Zoho durante 2 años; antes, soporte funcional de un ERP."},
+      hard:{score:70,motivo:"Deluge, REST/webhooks y SQL básico. Sin JavaScript ni widgets."},
+      estudios:{score:80,motivo:"Ingeniería en Sistemas (avanzada) y certificación Zoho CRM Admin."},
+      soft:{score:76,motivo:"Lideró reuniones de relevamiento y capacitó a usuarios finales."},
+      fit:{score:68,motivo:"Inglés intermedio; perfil orientado a consultoría."},
+    },
+    resumen:"Ejemplo de cómo se ve una evaluación: perfil funcional-técnico con base sólida en Zoho CRM y Creator, buen ajuste para un rol Semi-Sr de implementación.",
+    pros:["Experiencia real en un partner Zoho","Certificación oficial de Zoho CRM","Combina relevamiento funcional y desarrollo en Deluge"],
+    contras:["Sin experiencia en Zoho Books ni Desk","Integraciones limitadas a webhooks simples"],
+    alertas:["Vive a 300 km: confirmar disponibilidad para el esquema híbrido"],
+    preguntas:[
+      "En tu implementación de Creator, ¿cómo resolviste la sincronización de datos con Zoho CRM? ¿Usaste funciones Deluge programadas o disparadas por workflow?",
+      "Contame un caso en que un cliente pidió una personalización que convenía resolver con configuración estándar. ¿Cómo lo manejaste?",
+      "¿Cómo manejarías los límites de llamadas a la API de Zoho CRM en una integración que procesa miles de registros por día?",
+      "¿Qué necesitarías para viajar a la oficina dos veces por semana?",
+    ],
+  }
+};
+
+/* ---------- Pesos ---------- */
+function renderWeights(){
+  const box = $("weights");
+  box.innerHTML = CRITERIA.map(c => `
+    <div class="w-row">
+      <label for="w_${c.key}">${esc(c.label)}</label>
+      <input type="range" id="w_${c.key}" min="0" max="60" step="5" value="${state.config.pesos[c.key]}" aria-label="Peso de ${esc(c.label)}">
+      <span class="w-val" id="wv_${c.key}">${state.config.pesos[c.key]}</span>
+    </div>`).join("");
+  CRITERIA.forEach(c => {
+    $("w_" + c.key).addEventListener("input", e => {
+      state.config.pesos[c.key] = Number(e.target.value);
+      $("wv_" + c.key).textContent = state.config.pesos[c.key];
+      updateSum(); renderRank(); saveConfigSoon();
+    });
+  });
+  updateSum();
+}
+function sumW(){ return CRITERIA.reduce((a,c) => a + (state.config.pesos[c.key] || 0), 0); }
+function updateSum(){
+  const s = sumW();
+  $("wSumVal").textContent = s;
+  $("wSum").className = "w-sum";
+  $("normBtn").disabled = s === 100 || s === 0;
+}
+$("normBtn").onclick = () => {
+  const s = sumW(); if (!s) return;
+  let acc = 0; const keys = CRITERIA.map(c => c.key);
+  keys.forEach((k,i) => {
+    if (i === keys.length - 1) return;
+    state.config.pesos[k] = Math.round(state.config.pesos[k] * 100 / s);
+    acc += state.config.pesos[k];
+  });
+  state.config.pesos[keys[keys.length-1]] = Math.max(0, 100 - acc);
+  renderWeights(); renderRank(); saveConfigSoon();
+};
+$("resetW").onclick = () => {
+  CRITERIA.forEach(c => state.config.pesos[c.key] = c.def);
+  renderWeights(); renderRank(); saveConfigSoon();
+};
+
+const scoreOf = (ev, k) => { const v = ev?.puntajes?.[k]?.score; return typeof v === "number" ? v : null; };
+function sumWFor(ev){ return CRITERIA.reduce((a,c) => a + (scoreOf(ev, c.key) === null ? 0 : (state.config.pesos[c.key] || 0)), 0); }
+function totalOf(ev){
+  const s = sumWFor(ev); if (!s || !ev) return 0;
+  const t = CRITERIA.reduce((a,c) => a + (scoreOf(ev, c.key) ?? 0) * (state.config.pesos[c.key] || 0), 0) / s;
+  return Math.round(t * 10) / 10;
+}
+
+/* ---------- Config inputs ---------- */
+function bindConfig(){
+  $("puesto").value = state.config.puesto;
+  $("zona").value = state.config.zona;
+  $("modalidad").value = state.config.modalidad;
+  [["puesto","input"],["zona","input"],["modalidad","change"]].forEach(([id,ev]) => {
+    $(id).addEventListener(ev, () => {
+      state.config[id] = $(id).value;
+      saveConfigSoon(); updateStale(); updateButtons();
+    });
+  });
+  $("puesto").addEventListener("blur", () => autoSuggest());
+  $("suggestW").onclick = () => suggestWeights(true);
+}
+function autoSuggest(){
+  const t = state.config.puesto.trim();
+  if (t.length >= 20 && t !== state.config.pesosPara) suggestWeights(false);
+}
+let suggestCtl = null;
+function showWAuto(msg, err){
+  const el = $("wAuto"); el.textContent = msg; el.hidden = !msg; el.className = "w-auto" + (err ? " err" : "");
+}
+async function suggestWeights(manual){
+  const puesto = state.config.puesto.trim();
+  if (!sample){ if (manual) toast("La evaluación con IA no está disponible en este momento."); return; }
+  if (puesto.length < 20){ if (manual) toast("Describí un poco más el puesto para sugerir pesos."); return; }
+  suggestCtl?.abort(); const ctl = suggestCtl = new AbortController();
+  $("suggestW").disabled = true; showWAuto("Calculando pesos para este puesto…");
+  const crit = CRITERIA.map(c => `- ${c.key}: ${c.label}`).join("\n");
+  const prompt = `Sos un reclutador técnico senior especializado en consultoría del ecosistema Zoho. Definí cuánto debe pesar cada criterio para evaluar candidatos a este puesto.
+
+PUESTO: ${puesto}
+MODALIDAD: ${state.config.modalidad}
+
+CRITERIOS:
+${crit}
+
+Pautas: los pesos reflejan lo que el puesto realmente pide. Si es un puesto junior o sin experiencia requerida, bajá seniority, zoho y experiencia y subí estudios, soft y fit (potencial, ganas de aprender, proactividad). Si pide seniors con experiencia en Zoho, subí zoho, experiencia y hard. Si es remoto, la ubicación pesa poco. Cada peso es un entero múltiplo de 5 entre 0 y 60; idealmente suman 100.
+
+Respondé SOLO con JSON: {"pesos":{"seniority":10,"zoho":20,"ubicacion":10,"experiencia":10,"hard":15,"estudios":15,"soft":10,"fit":10},"motivo":"una o dos frases explicando la lógica"}`;
+  try {
+    const r = await sample.json(prompt, { signal: ctl.signal, modelTier:"quick" });
+    if (ctl !== suggestCtl) return;
+    const pw = r?.pesos; if (!pw || typeof pw !== "object") throw { code:"invalid_json" };
+    CRITERIA.forEach(c => {
+      let n = Math.round((Number(pw[c.key]) || 0) / 5) * 5;
+      state.config.pesos[c.key] = Math.max(0, Math.min(60, n));
+    });
+    state.config.pesosPara = puesto;
+    state.config.pesosMotivo = String(r.motivo || "");
+    renderWeights(); renderRank(); saveConfigSoon();
+    showWAuto("Pesos sugeridos para este puesto. " + state.config.pesosMotivo);
+  } catch(e){
+    if (e?.code === "cancelled") return;
+    showWAuto(ERR_COPY[e?.code] || "No se pudieron sugerir los pesos. Probá con el botón «Sugerir según el puesto».", true);
+  } finally {
+    if (ctl === suggestCtl){ suggestCtl = null; $("suggestW").disabled = !sample; }
+  }
+}
+function updateStale(){
+  const key = cfgKey(state.config);
+  const stale = [...state.cands.values()].some(c => c.estado === "listo" && c.cfgKey !== key);
+  $("staleBanner").hidden = !stale || state.running;
+}
+
+/* ---------- Persistencia ---------- */
+let cfgTimer = null;
+function saveConfigSoon(){
+  if (!db || !uid) return;
+  clearTimeout(cfgTimer);
+  cfgTimer = setTimeout(async () => {
+    try { await db.doc(`data/users/${uid}/config`).set({ ...state.config, pesos:{...state.config.pesos} }); setSaved(true); }
+    catch(e){ setSaved(false, e); }
+  }, 700);
+}
+const candColl = () => db.doc(`data/users/${uid}/workspace`).collection("candidatos");
+const writeChain = new Map();
+function saveCand(c){
+  if (!db || !uid || c.example) return;
+  const body = { id:c.id, archivo:c.archivo, texto:c.texto, estado: c.estado === "evaluando" ? "pendiente" : c.estado,
+                 error:c.error || "", eval:c.eval || null, cfgKey:c.cfgKey || "", creado:c.creado };
+  const prev = writeChain.get(c.id) || Promise.resolve();
+  const next = prev.then(() => candColl().doc(c.id).set(body)).then(() => setSaved(true)).catch(e => setSaved(false, e));
+  writeChain.set(c.id, next);
+}
+function delCand(id){
+  if (!db || !uid) return;
+  const prev = writeChain.get(id) || Promise.resolve();
+  writeChain.set(id, prev.then(() => candColl().doc(id).delete()).catch(e => setSaved(false, e)));
+}
+function setSaved(ok, e){
+  $("saveDot").className = "dot " + (ok ? "on" : "off");
+  if (ok) $("saveText").textContent = "Guardado en este navegador";
+  else if (e?.code === "quota_exceeded") $("saveText").textContent = "Espacio lleno: borrá candidatos viejos";
+  else $("saveText").textContent = "No se pudo guardar el último cambio";
+}
+
+/* ---------- Lectura de archivos ---------- */
+async function pdfText(buf){
+  const lib = window.pdfjsLib;
+  if (!lib) throw new Error("No se pudo cargar el lector de PDF.");
+  try { lib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; } catch(_){}
+  const pdf = await lib.getDocument({ data: buf, isEvalSupported:false }).promise;
+  const parts = [];
+  for (let i = 1; i <= pdf.numPages; i++){
+    const page = await pdf.getPage(i);
+    const tc = await page.getTextContent();
+    parts.push(tc.items.map(it => (it.str || "") + (it.hasEOL ? "\n" : " ")).join(""));
+  }
+  return parts.join("\n\n");
+}
+async function fileToText(f){
+  const name = f.name.toLowerCase();
+  if (name.endsWith(".pdf") || f.type === "application/pdf") return pdfText(await f.arrayBuffer());
+  if (name.endsWith(".docx")){
+    if (!window.mammoth) throw new Error("No se pudo cargar el lector de Word.");
+    const r = await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+    return r.value;
+  }
+  if (name.endsWith(".doc")) throw new Error("El formato .doc antiguo no se puede leer. Guardalo como .docx o PDF.");
+  return f.text();
+}
+function cleanText(t){ return String(t || "").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim(); }
+
+async function addFiles(files){
+  for (const f of files){
+    const c = { id:newId(), archivo:f.name, texto:"", estado:"leyendo", creado:Date.now() };
+    state.cands.set(c.id, c); renderRank();
+    try {
+      const txt = cleanText(await fileToText(f));
+      if (txt.length < 80) throw new Error("No se encontró texto. Si es un PDF escaneado, pegá el texto del CV a mano.");
+      c.texto = txt.slice(0, MAX_CV_CHARS); c.estado = "pendiente";
+    } catch(e){
+      c.estado = "error"; c.error = e.message || "No se pudo leer el archivo.";
+    }
+    saveCand(c); renderRank(); updateButtons();
+  }
+}
+const drop = $("drop"), fileIn = $("fileIn");
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); fileIn.click(); } };
+fileIn.onchange = () => { addFiles([...fileIn.files]); fileIn.value = ""; };
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
+$("pasteAdd").onclick = () => {
+  const txt = cleanText($("pasteText").value);
+  if (txt.length < 80){ toast("Pegá el texto completo del CV."); return; }
+  const c = { id:newId(), archivo:($("pasteName").value.trim() || "CV pegado"), texto:txt.slice(0, MAX_CV_CHARS), estado:"pendiente", creado:Date.now() };
+  state.cands.set(c.id, c); saveCand(c);
+  $("pasteText").value = ""; $("pasteName").value = "";
+  renderRank(); updateButtons(); toast("CV agregado a la lista");
+};
+
+/* ---------- Evaluación con Claude ---------- */
+function buildPrompt(c){
+  const cfg = state.config;
+  return `Sos un Reclutador Técnico Senior especializado en perfiles IT del ecosistema Zoho (Zoho CRM, Creator, Deluge, Analytics, Desk, Books, Flow, Catalyst, Inventory, People, etc.) y en consultoría tecnológica.
+
+Evaluá el CV de abajo para el puesto descripto. Puntuá cada criterio de 0 a 100 de forma objetiva y basándote solo en la evidencia del CV. No inventes datos.
+
+CALIBRACIÓN AL PUESTO (lo más importante):
+- Primero interpretá qué pide realmente el puesto: nivel, qué es obligatorio, qué es deseable y qué no se pide. Cada puntaje mide el ajuste a ESE puesto, no una escala absoluta pensada para seniors.
+- Si el puesto es junior, de formación o no exige experiencia ni herramientas, la falta de experiencia o de Zoho NO es una brecha ni un incumplimiento. En ese caso evaluá el potencial: formación afín, cursos, proyectos académicos o personales, prácticas, aprendizaje autodidacta, afinidad con la tecnología, proactividad y ganas de aprender demostradas.
+- Nunca digas que el candidato "no cumple los requisitos mínimos" ni marques como brecha o alerta algo que el puesto no pide. Las brechas y alertas se refieren solo a lo que el puesto pide o a riesgos reales (por ejemplo, ubicación incompatible con la modalidad, ningún vínculo con la tecnología para un rol técnico, inconsistencias en el CV).
+- Para puestos senior o con requisitos explícitos, sí penalizá la falta de lo que se pide.
+
+PUESTO BUSCADO: ${cfg.puesto.trim() || "Consultor Zoho (seniority no especificado)"}
+ZONA DE REFERENCIA: ${cfg.zona.trim() || "No especificada"}
+MODALIDAD: ${cfg.modalidad}
+
+RÚBRICA:
+REGLA DE EXPERIENCIA: solo cuenta la experiencia laboral relacionada con software y tecnología (desarrollo, consultoría IT, implementación de CRM/ERP, administración de sistemas, soporte técnico o funcional de software, análisis funcional, QA, datos, automatización, etc.). Ignorá por completo los trabajos no relacionados con software (gastronomía, mozo, heladería, comercio, atención al público no técnica, logística, etc.): no suman ni restan en seniority, experiencia ni anios_experiencia, y no los menciones como pros ni como brechas.
+
+- seniority: ajuste del nivel del candidato al nivel del puesto, medido solo con su experiencia en software. Si el puesto es junior o sin experiencia y el candidato no tiene experiencia, eso es un ajuste perfecto (85-100). Escala general: (Jr / Semi-Sr / Senior) al nivel que pide el puesto. Coincide: 85-100. Un nivel por debajo: 40-60. Dos niveles por debajo: 0-30. Sobrecalificado: 60-80.
+- zoho: si el puesto NO exige experiencia en Zoho (junior / a formar): 85-100 si ya tiene algún contacto con Zoho (cursos, certificaciones, proyectos, uso laboral); 65-84 si tiene experiencia con otros CRM, herramientas low-code o automatización; 45-64 si tiene perfil tecnológico sin CRM; 20-44 si muestra poca afinidad con la tecnología. Si el puesto SÍ exige Zoho: 90-100 si trabajó con varias apps Zoho en proyectos reales, con Deluge avanzado, integraciones/APIs y certificaciones. 70-89 si tiene experiencia sólida en 1 o 2 apps con Deluge. 40-69 si su experiencia es funcional/administración o de poca duración. 10-39 si solo usó Zoho como usuario o hizo cursos. 0-9 si no tiene Zoho.
+- ubicacion: cercanía a la zona de referencia según la modalidad. Presencial o híbrido: misma ciudad o área metropolitana 90-100; misma región con traslado razonable 60-80; otra provincia o país 0-30. Remoto: mismo país 90-100; huso horario compatible (±3 h) 60-85; huso incompatible 20-50. Si no indica ubicación: 30.
+- experiencia: SOLO experiencia en software y tecnología. Si el puesto no exige experiencia: valorá prácticas, pasantías, freelance, proyectos académicos o personales; sin nada de eso, 50-60 (no es una falta); con algo relevante, 65-100. Si el puesto exige experiencia: relevancia para consultoría Zoho (consultoría, implementaciones CRM/ERP, desarrollo, proyectos parecidos), estabilidad y progresión; sin experiencia en software, 0-15.
+- hard: habilidades técnicas medidas contra lo que el puesto espera para su nivel (para un junior alcanza con bases: lógica de programación, algún lenguaje, SQL, Excel avanzado, nociones de APIs): Deluge, JavaScript, APIs REST y webhooks, SQL, integraciones, low-code, otros CRM (Salesforce, HubSpot), automatización.
+- estudios: carrera afín (Sistemas, Informática, Industrial, Administración, etc.), certificaciones Zoho y técnicas.
+- soft: soft skills con evidencia concreta en el CV (roles, logros, responsabilidades), no adjetivos autodeclarados: comunicación, trabajo en equipo, liderazgo, resolución de problemas, orientación al cliente, organización. Para este criterio sí podés considerar evidencias de trabajos no relacionados con software (por ejemplo, atención al cliente o coordinación de equipos).
+- fit: fit cultural y extras: afinidad con el trabajo de consultoría, idiomas (especialmente inglés), autonomía, proyectos propios, voluntariados o actividades relevantes.
+
+Respondé SOLO con un objeto JSON con exactamente esta forma:
+{"nombre":"Nombre y apellido del candidato","ubicacion":"Ciudad, provincia/país o 'No indica'","seniority_detectado":"Jr | Semi-Sr | Senior","anios_experiencia":4,"apps_zoho":["Zoho CRM"],"puntajes":{"seniority":{"score":0,"motivo":"una frase"},"zoho":{"score":0,"motivo":"una frase"},"ubicacion":{"score":0,"motivo":"una frase"},"experiencia":{"score":0,"motivo":"una frase"},"hard":{"score":0,"motivo":"una frase"},"estudios":{"score":0,"motivo":"una frase"},"soft":{"score":0,"motivo":"una frase"},"fit":{"score":0,"motivo":"una frase"}},"resumen":"2 o 3 frases sobre por qué encaja o no en un equipo de consultoría Zoho","pros":["3 a 5 puntos fuertes"],"contras":["1 a 5 brechas o puntos débiles respecto de lo que el puesto realmente pide"],"alertas":["0 a 4 alertas rojas concretas, por ejemplo: sin experiencia en Zoho Creator, vive muy lejos, saltos laborales frecuentes, huecos sin explicar"],"preguntas":["4 o 5 preguntas de entrevista técnicas o situacionales, armadas específicamente sobre las tecnologías, proyectos, brechas o baches de ESTE CV"]}
+
+Usá español rioplatense y tono profesional. anios_experiencia es un número (solo años en roles de software/tecnología) o null.
+
+CV (archivo: ${c.archivo}):
+"""
+${c.texto}
+"""`;
+}
+function normalizeEval(raw, c){
+  if (!raw || typeof raw !== "object") throw new Error("Respuesta sin formato válido.");
+  const clamp = n => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+  const arr = a => Array.isArray(a) ? a.map(x => String(x)).filter(Boolean) : [];
+  const p = raw.puntajes || {};
+  const puntajes = {};
+  CRITERIA.forEach(k => {
+    const v = p[k.key] ?? (k.key === "hard" ? p.hard_skills : undefined);
+    puntajes[k.key] = { score: clamp(typeof v === "object" ? v?.score : v), motivo: String((typeof v === "object" && v?.motivo) || "") };
+  });
+  return {
+    nombre: String(raw.nombre || c.archivo.replace(/\.[^.]+$/, "")),
+    ubicacion: String(raw.ubicacion || "No indica"),
+    seniority_detectado: String(raw.seniority_detectado || "—"),
+    anios_experiencia: Number.isFinite(Number(raw.anios_experiencia)) && raw.anios_experiencia !== null ? Number(raw.anios_experiencia) : null,
+    apps_zoho: arr(raw.apps_zoho),
+    puntajes,
+    resumen: String(raw.resumen || ""),
+    pros: arr(raw.pros), contras: arr(raw.contras), alertas: arr(raw.alertas), preguntas: arr(raw.preguntas),
+  };
+}
+const ERR_COPY = {
+  not_granted:"No se pudo usar la IA desde esta página.",
+  server_misconfigured:"El servidor no está bien configurado (API key o código de acceso). Avisale a quien administra la herramienta.",
+  unavailable:"La IA no está disponible o tardó demasiado. Probá de nuevo.",
+  network:"No se pudo conectar con el servidor. Revisá tu conexión y probá de nuevo.",
+  bad_request:"El pedido no se pudo procesar. Probá de nuevo.",
+  sampling_disabled:"Claude no está disponible para esta cuenta.",
+  rate_limited:"Se alcanzó el límite de uso por ahora. Probá de nuevo en unos minutos.",
+  session_expired:"La API key no es válida. Recargá la página y cargá una nueva.",
+  prompt_too_large:"El CV es demasiado largo. Pegá solo las partes relevantes.",
+  invalid_json:"La respuesta no vino en el formato esperado. Probá re-evaluar.",
+  refused:"Claude no pudo evaluar este contenido.",
+  empty_completion:"La respuesta vino vacía. Probá re-evaluar.",
+};
+const STOP_ALL = new Set(["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","rate_limited","session_expired","server_misconfigured"]);
+
+async function evaluate(c){
+  const ctl = new AbortController(); controllers.add(ctl);
+  c.estado = "evaluando"; c.error = ""; renderRank();
+  try {
+    const raw = await sample.json(buildPrompt(c), { signal: ctl.signal, modelTier:"default", cache:false });
+    c.eval = normalizeEval(raw, c); c.estado = "listo"; c.cfgKey = cfgKey(state.config);
+  } catch(e){
+    if (e?.code === "cancelled"){ c.estado = c.eval ? "listo" : "pendiente"; }
+    else {
+      c.estado = c.eval ? "listo" : "error";
+      c.error = ERR_COPY[e?.code] || (e?.message && !e.code ? e.message : "Falló la evaluación. Probá de nuevo.");
+      if (c.eval) toast(c.error);
+      if (STOP_ALL.has(e?.code)) throw e;
+    }
+  } finally {
+    controllers.delete(ctl); saveCand(c); renderRank();
+  }
+}
+async function runQueue(list){
+  if (!sample || state.running || !list.length) return;
+  state.running = true; updateButtons(); updateStale();
+  const total = list.length; let done = 0, stopped = false;
+  const tick = () => $("progress").textContent = `Evaluando ${Math.min(done + 1, total)} de ${total}…`;
+  tick();
+  const queue = [...list];
+  const worker = async () => {
+    while (queue.length && !stopped){
+      const c = queue.shift();
+      if (!state.cands.has(c.id)) { done++; continue; }
+      try { await evaluate(c); }
+      catch(e){ stopped = true; toast(ERR_COPY[e.code] || "Se detuvo la evaluación."); }
+      done++; if (!stopped) tick();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, worker));
+  state.running = false;
+  $("progress").textContent = stopped ? "Evaluación detenida" : `Listo: ${done} evaluado${done === 1 ? "" : "s"}`;
+  updateButtons(); updateStale(); renderRank();
+  if (!stopped && sortedList().done.length >= 2) generateVerdict();
+}
+$("evalBtn").onclick = () => runQueue([...state.cands.values()].filter(c => c.estado === "pendiente" || (c.estado === "error" && c.texto)));
+$("reevalAll").onclick = () => runQueue([...state.cands.values()].filter(c => c.texto && (c.estado === "listo" || c.estado === "pendiente" || c.estado === "error")));
+$("stopBtn").onclick = () => { controllers.forEach(c => c.abort()); };
+
+/* ---------- Ranking ---------- */
+function sortedList(){
+  const all = [...state.cands.values()];
+  const isDone = c => c.eval && (c.estado === "listo" || c.estado === "evaluando");
+  const done = all.filter(isDone).sort((a,b) => totalOf(b.eval) - totalOf(a.eval));
+  const rest = all.filter(c => !isDone(c)).sort((a,b) => a.creado - b.creado);
+  return { done, rest };
+}
+function rowHtml(c, pos){
+  const ev = c.eval, open = state.open.has(c.id);
+  const total = totalOf(ev);
+  const stale = !c.example && c.cfgKey && c.cfgKey !== cfgKey(state.config);
+  const missing = CRITERIA.some(k => scoreOf(ev, k.key) === null);
+  const spark = CRITERIA.map(k => {
+    const s = scoreOf(ev, k.key);
+    if (s === null) return `<i style="height:6px" title="${esc(k.label)}: sin evaluar"></i>`;
+    return `<i class="${band(s)}" style="height:${Math.max(6, s * .3)}px" title="${esc(k.label)}: ${s}"></i>`;
+  }).join("");
+  const crit = CRITERIA.map(k => {
+    const w = state.config.pesos[k.key] || 0;
+    if (scoreOf(ev, k.key) === null) return `<div class="c-item">
+      <div class="c-top">${esc(k.label)} <span>sin evaluar · peso ${w}</span></div>
+      <div class="bar"></div>
+      <div class="c-why">Este criterio no existía cuando se evaluó. Usá Re-evaluar para incluirlo.</div>
+    </div>`;
+    const p = ev.puntajes[k.key], sw = sumWFor(ev);
+    const aporte = sw ? (p.score * w / sw) : 0;
+    return `<div class="c-item">
+      <div class="c-top">${esc(k.label)} <span>${p.score}/100 · peso ${w} · aporta ${aporte.toFixed(1)}</span></div>
+      <div class="bar"><i class="${band(p.score)}" style="width:${p.score}%"></i></div>
+      ${p.motivo ? `<div class="c-why">${esc(p.motivo)}</div>` : ""}
+    </div>`;
+  }).join("");
+  const list = (arr, cls) => arr.length ? `<ul class="l ${cls}">${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">Sin datos.</p>`;
+  const del = c.example ? "" : `<div class="row-del">${state.confirmDel === c.id
+    ? `<span class="confirm">¿Eliminar? <button type="button" class="danger" data-act="del-yes" data-id="${c.id}">Eliminar</button><button type="button" class="ghost" data-act="del-no">Cancelar</button></span>`
+    : `<button type="button" class="ghost danger" data-act="del" data-id="${c.id}" aria-label="Eliminar a ${esc(ev.nombre)}">Eliminar</button>`}</div>`;
+  return `<article class="row${c.example ? " example" : ""}">
+    <button type="button" class="row-head" data-act="toggle" data-id="${c.id}" aria-expanded="${open}">
+      <span class="pos">${c.example ? "—" : pos}</span>
+      <span class="who">
+        <span class="name">${esc(ev.nombre)}</span>
+        <span class="meta">
+          ${c.example ? `<span class="chip acc">Ejemplo</span>` : ""}
+          <span class="chip">${esc(ev.seniority_detectado)}${ev.anios_experiencia != null ? " · " + ev.anios_experiencia + " años" : ""}</span>
+          <span>${esc(ev.ubicacion)}</span>
+          ${ev.alertas.length ? `<span class="chip bad">${ev.alertas.length} alerta${ev.alertas.length > 1 ? "s" : ""}</span>` : ""}
+          ${stale ? `<span class="chip warn">Puesto cambiado</span>` : ""}
+          ${missing && !stale ? `<span class="chip warn">Falta Soft skills</span>` : ""}
+          ${c.estado === "evaluando" ? `<span class="chip acc">Re-evaluando…</span>` : ""}
+        </span>
+      </span>
+      <span class="spark" aria-hidden="true">${spark}</span>
+      <span class="total"><b class="${band(total)}">${total.toFixed(1)}</b><span>${bandLabel(total)}</span></span>
+    </button>
+    ${del || "<span></span>"}
+    ${open ? `<div class="detail">
+      <div class="col">
+        <div><h3>Resumen del perfil</h3><p class="summary">${esc(ev.resumen)}</p></div>
+        ${ev.apps_zoho.length ? `<div class="meta">${ev.apps_zoho.map(a => `<span class="chip acc">${esc(a)}</span>`).join("")}</div>` : ""}
+        <div><h3 style="margin-bottom:8px">Desglose por criterio</h3><div class="crit">${crit}</div></div>
+      </div>
+      <div class="col">
+        ${ev.alertas.length ? `<div class="alerts"><h3>Alertas rojas</h3>${list(ev.alertas, "")}</div>` : ""}
+        <div><h3 style="margin-bottom:6px">Pros</h3>${list(ev.pros, "pro")}</div>
+        <div><h3 style="margin-bottom:6px">Contras y brechas</h3>${list(ev.contras, "con")}</div>
+        <div><h3 style="margin-bottom:6px">Preguntas para la entrevista</h3>
+          <ol class="q">${ev.preguntas.map(q => `<li>${esc(q)}</li>`).join("")}</ol></div>
+      </div>
+    </div>
+    <div class="row-foot">
+      <button type="button" data-act="copy" data-id="${c.id}">Copiar preguntas</button>
+      ${c.example ? "" : `<button type="button" data-act="pdf" data-id="${c.id}" ${!downloads ? "disabled" : ""} title="Solo la evaluación de ${esc(ev.nombre)}, sin comparativa">Exportar solo este candidato (PDF)</button><button type="button" data-act="reeval" data-id="${c.id}" ${!sample || state.running ? "disabled" : ""}>Re-evaluar</button>`}
+    </div>` : ""}
+  </article>`;
+}
+function pendingHtml(c){
+  const label = { leyendo:"Leyendo archivo…", pendiente:"Pendiente de evaluar", evaluando:"Evaluando…", error:"Error" }[c.estado] || c.estado;
+  const cls = { pendiente:"", leyendo:"acc", evaluando:"acc", error:"bad" }[c.estado] || "";
+  const del = state.confirmDel === c.id
+    ? `<button type="button" class="danger" data-act="del-yes" data-id="${c.id}">Confirmar</button><button type="button" class="ghost" data-act="del-no">Cancelar</button>`
+    : `<button type="button" class="ghost danger" data-act="del" data-id="${c.id}" ${c.estado === "evaluando" ? "disabled" : ""}>Quitar</button>`;
+  return `<article class="row"><div class="row-head" style="cursor:default">
+    <span class="pos">·</span>
+    <span class="who"><span class="name">${esc(c.archivo)}</span>
+      <span class="meta"><span class="chip ${cls}">${label}</span>${c.texto ? `<span>${c.texto.length.toLocaleString("es-AR")} caracteres</span>` : ""}</span>
+      ${c.error ? `<span class="err-text">${esc(c.error)}</span>` : ""}
+    </span>
+    <span></span>
+    <span class="btns">${del}</span>
+  </div></article>`;
+}
+function renderRank(){
+  const { done, rest } = sortedList();
+  const box = $("rank");
+  const hasOwn = state.cands.size > 0;
+  let html = "";
+  if (!hasOwn){
+    html += `<div class="empty">Todavía no cargaste CVs. Abajo tenés un ejemplo de cómo se ve cada evaluación.</div>`;
+    html += rowHtml(EXAMPLE, 0);
+  } else {
+    html += done.map((c,i) => rowHtml(c, i + 1)).join("");
+    if (rest.length) html += `<h3 style="margin-top:8px">En cola</h3>` + rest.map(pendingHtml).join("");
+  }
+  box.innerHTML = html;
+  $("rankTitle").textContent = done.length ? `Ranking (${done.length})` : "Ranking";
+  updateButtons(); renderVerdict();
+}
+$("rank").addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  const c = id === "ejemplo" ? EXAMPLE : state.cands.get(id);
+  if (act === "toggle"){ state.open.has(id) ? state.open.delete(id) : state.open.add(id); renderRank(); return; }
+  if (act === "del"){ state.confirmDel = id; renderRank(); return; }
+  if (act === "del-no"){ state.confirmDel = null; renderRank(); return; }
+  if (act === "del-yes"){ state.cands.delete(id); state.open.delete(id); state.confirmDel = null; delCand(id); renderRank(); updateStale(); return; }
+  if (act === "reeval" && c){ runQueue([c]); return; }
+  if (act === "pdf" && c?.eval){ exportPdf([c]); return; }
+  if (act === "copy" && c?.eval){
+    const txt = `Preguntas para ${c.eval.nombre}\n\n` + c.eval.preguntas.map((q,i) => `${i+1}. ${q}`).join("\n");
+    try { await navigator.clipboard.writeText(txt); toast("Preguntas copiadas"); }
+    catch(_){ toast("No se pudo copiar. Seleccioná el texto a mano."); }
+  }
+});
+
+function updateButtons(){
+  const pend = [...state.cands.values()].filter(c => c.estado === "pendiente" || (c.estado === "error" && c.texto)).length;
+  $("evalBtn").disabled = !sample || state.running || !pend;
+  $("evalBtn").textContent = pend ? `Evaluar pendientes (${pend})` : "Evaluar pendientes";
+  $("stopBtn").hidden = !state.running;
+  $("reevalAll").disabled = !sample || state.running;
+  if (!suggestCtl) $("suggestW").disabled = !sample;
+  const anyDone = [...state.cands.values()].some(c => c.estado === "listo");
+  $("csvBtn").disabled = !anyDone || !downloads;
+  $("pdfBtn").disabled = !anyDone || !downloads || state.running;
+  $("pdfBtn").textContent = sortedList().done.length > 1 ? "Exportar todo + comparativa (PDF)" : "Exportar PDF";
+  const cb = $("clearBtn"); if (cb) cb.disabled = !state.cands.size || state.running;
+}
+
+/* ---------- Recomendación final ---------- */
+const verdict = { data:null, sig:"", fecha:0, loading:false, error:"", ctl:null, partial:"" };
+function verdictSig(){
+  const { done } = sortedList();
+  return cfgKey(state.config) + "#" + done.map(c => c.id + ":" + totalOf(c.eval).toFixed(1)).join(",");
+}
+function verdictPrompt(){
+  const { done } = sortedList();
+  const top = done.slice(0, 15);
+  const pesos = CRITERIA.map(c => `${c.label}: ${state.config.pesos[c.key]}`).join(", ");
+  const fichas = top.map((c,i) => {
+    const ev = c.eval;
+    const crit = CRITERIA.map(k => {
+      const sc = scoreOf(ev, k.key);
+      return `  - ${k.label}: ${sc === null ? "sin evaluar" : sc + "/100"}${ev.puntajes?.[k.key]?.motivo ? " (" + ev.puntajes[k.key].motivo + ")" : ""}`;
+    }).join("\n");
+    return `#${i+1} ${ev.nombre} — puntaje ponderado ${totalOf(ev).toFixed(1)}/100
+  Seniority: ${ev.seniority_detectado}${ev.anios_experiencia != null ? ", " + ev.anios_experiencia + " años en IT" : ""} · Ubicación: ${ev.ubicacion}
+${crit}
+  Resumen: ${ev.resumen}
+  Pros: ${ev.pros.join("; ") || "—"}
+  Contras: ${ev.contras.join("; ") || "—"}
+  Alertas: ${ev.alertas.join("; ") || "ninguna"}`;
+  }).join("\n\n");
+  return `Sos un Reclutador Técnico Senior especializado en consultoría del ecosistema Zoho. Ya se evaluó a cada candidato por separado. Ahora tenés que tomar la decisión final: a quién elegirías para este puesto y por qué.
+
+PUESTO: ${state.config.puesto.trim() || "Consultor Zoho"}
+ZONA: ${state.config.zona.trim() || "No especificada"} · MODALIDAD: ${state.config.modalidad}
+PESOS DEFINIDOS POR EL EQUIPO: ${pesos}
+
+CANDIDATOS (ordenados por puntaje):
+${fichas}
+
+Reglas:
+- Elegí a UNA persona. Normalmente es la primera del ranking. Si elegís a otra, decilo explícitamente y explicá qué no está capturando el puntaje.
+- Juzgá contra lo que el puesto realmente pide (si es junior o a formar, priorizá potencial, ganas de aprender y proactividad por sobre experiencia).
+- Compará con nombres propios: por qué esta persona y no las que le siguen.
+- Sé concreto y basate solo en los datos de arriba. No inventes.
+
+Respondé SOLO con JSON con esta forma:
+{"elegido":"nombre exacto como figura arriba","titular":"una frase con la decisión","motivos":["3 a 5 razones concretas"],"frente_al_resto":"un párrafo comparando con los que siguen en el ranking","alternativa":{"nombre":"segunda opción","cuando":"en qué caso conviene elegirla en lugar de la primera"},"riesgos":["1 a 3 puntos a validar en la entrevista con la persona elegida"],"proximos_pasos":["2 a 4 pasos concretos"],"descartes":[{"nombre":"...","motivo":"una frase de por qué no"}]}
+Usá español rioplatense y tono profesional.`;
+}
+async function generateVerdict(){
+  if (!sample || verdict.loading) return;
+  if (sortedList().done.length < 2) return;
+  const ctl = verdict.ctl = new AbortController();
+  verdict.loading = true; verdict.error = ""; verdict.partial = ""; renderVerdict();
+  const sig = verdictSig();
+  try {
+    const r = await sample.json(verdictPrompt(), { signal: ctl.signal, modelTier:"default", cache:false });
+    if (!r || typeof r !== "object" || !r.elegido) throw { code:"invalid_json" };
+    const arr = a => Array.isArray(a) ? a.map(String).filter(Boolean) : [];
+    verdict.data = {
+      elegido:String(r.elegido), titular:String(r.titular || ""), motivos:arr(r.motivos),
+      frente_al_resto:String(r.frente_al_resto || ""),
+      alternativa: r.alternativa && r.alternativa.nombre ? { nombre:String(r.alternativa.nombre), cuando:String(r.alternativa.cuando || "") } : null,
+      riesgos:arr(r.riesgos), proximos_pasos:arr(r.proximos_pasos),
+      descartes: Array.isArray(r.descartes) ? r.descartes.filter(d => d && d.nombre).map(d => ({ nombre:String(d.nombre), motivo:String(d.motivo || "") })) : [],
+    };
+    verdict.sig = sig; verdict.fecha = Date.now();
+    if (db && uid){
+      db.doc(`data/users/${uid}/veredicto`).set({ data:verdict.data, sig:verdict.sig, fecha:verdict.fecha }).then(() => setSaved(true)).catch(e => setSaved(false, e));
+    }
+  } catch(e){
+    if (e?.code !== "cancelled") verdict.error = ERR_COPY[e?.code] || "No se pudo generar la recomendación. Probá de nuevo.";
+  } finally {
+    verdict.loading = false; verdict.ctl = null; renderVerdict();
+  }
+}
+function verdictText(){
+  const v = verdict.data; if (!v) return "";
+  const L = [];
+  L.push(`Recomendación final: ${v.elegido}`, v.titular, "");
+  if (v.motivos.length) L.push("Por qué:", ...v.motivos.map(m => "- " + m), "");
+  if (v.frente_al_resto) L.push("Frente al resto:", v.frente_al_resto, "");
+  if (v.alternativa) L.push(`Alternativa: ${v.alternativa.nombre}. ${v.alternativa.cuando}`, "");
+  if (v.riesgos.length) L.push("A validar en la entrevista:", ...v.riesgos.map(m => "- " + m), "");
+  if (v.proximos_pasos.length) L.push("Próximos pasos:", ...v.proximos_pasos.map(m => "- " + m), "");
+  if (v.descartes.length) L.push("Por qué no los demás:", ...v.descartes.map(d => `- ${d.nombre}: ${d.motivo}`));
+  return L.join("\n").trim();
+}
+function renderVerdict(){
+  const box = $("verdict"); if (!box) return;
+  const n = sortedList().done.length;
+  if (!state.cands.size){ box.hidden = true; return; }
+  box.hidden = false;
+  const head = (btns) => `<div class="v-head"><h2>Recomendación final</h2><div class="btns">${btns}</div></div>`;
+  if (verdict.loading){
+    box.innerHTML = head(`<button type="button" id="vStop">Detener</button>`) +
+      `<p class="v-thinking">Comparando a los ${n} candidatos para decidir a quién elegir… Puede tardar hasta un minuto.</p>`;
+    $("vStop").onclick = () => verdict.ctl?.abort();
+    return;
+  }
+  const canGen = !!sample && n >= 2 && !state.running;
+  if (!verdict.data){
+    box.innerHTML = head(`<button type="button" class="primary" id="vGen" ${canGen ? "" : "disabled"}>Generar recomendación</button>`) +
+      (verdict.error ? `<p class="err-text">${esc(verdict.error)}</p>` : "") +
+      `<p class="v-thinking">${n >= 2 ? "Claude compara a todos los evaluados y te dice a quién elegiría y por qué. Se genera sola al terminar cada evaluación." : "Cuando haya al menos 2 candidatos evaluados, Claude te dice a quién elegiría y por qué."}</p>`;
+    const g = $("vGen"); if (g) g.onclick = generateVerdict;
+    return;
+  }
+  const v = verdict.data;
+  const stale = verdict.sig !== verdictSig();
+  const top = sortedList().done[0]?.eval?.nombre;
+  const offTop = top && v.elegido.trim().toLowerCase() !== top.trim().toLowerCase();
+  const li = a => `<ul class="l">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const fecha = new Date(verdict.fecha).toLocaleString("es-AR", { dateStyle:"short", timeStyle:"short" });
+  box.innerHTML = head(`<button type="button" id="vCopy">Copiar</button><button type="button" ${stale ? 'class="primary"' : ""} id="vGen" ${canGen ? "" : "disabled"}>${stale ? "Actualizar" : "Regenerar"}</button>`) +
+    (stale ? `<div class="banner">El ranking cambió desde esta recomendación (pesos, puesto o candidatos). Actualizala para que refleje el estado actual.</div>` : "") +
+    (verdict.error ? `<p class="err-text">${esc(verdict.error)}</p>` : "") +
+    `<div class="v-pick">
+      <span class="eyebrow">Elegiría a</span>
+      <span class="v-name">${esc(v.elegido)}</span>
+      ${v.titular ? `<p class="v-line">${esc(v.titular)}</p>` : ""}
+      <div class="meta">${offTop ? `<span class="chip warn">No es el #1 del ranking</span>` : `<span class="chip good">#1 del ranking</span>`}<span>Generada el ${esc(fecha)}</span></div>
+    </div>
+    <div class="v-grid">
+      ${v.motivos.length ? `<div class="v-block"><h3>Por qué</h3>${li(v.motivos)}</div>` : ""}
+      ${v.frente_al_resto ? `<div class="v-block"><h3>Frente al resto</h3><p>${esc(v.frente_al_resto)}</p></div>` : ""}
+      ${v.riesgos.length ? `<div class="v-block"><h3>A validar en la entrevista</h3>${li(v.riesgos)}</div>` : ""}
+      ${v.proximos_pasos.length ? `<div class="v-block"><h3>Próximos pasos</h3>${li(v.proximos_pasos)}</div>` : ""}
+    </div>
+    ${v.alternativa ? `<div class="v-block v-alt"><h3>Alternativa: ${esc(v.alternativa.nombre)}</h3><p>${esc(v.alternativa.cuando)}</p></div>` : ""}
+    ${v.descartes.length ? `<div class="v-block"><h3>Por qué no los demás</h3><div class="v-desc">${v.descartes.map(d => `<div><b>${esc(d.nombre)}</b><span>${esc(d.motivo)}</span></div>`).join("")}</div></div>` : ""}`;
+  const g = $("vGen"); if (g) g.onclick = generateVerdict;
+  $("vCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(verdictText()); toast("Recomendación copiada"); }
+    catch(_){ toast("No se pudo copiar. Seleccioná el texto a mano."); }
+  };
+}
+
+/* ---------- Borrar todo ---------- */
+$("clearWrap").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "clearBtn"){
+    $("clearWrap").innerHTML = `<span class="confirm">¿Borrar los ${state.cands.size} candidatos? <button type="button" class="danger" id="clearYes">Borrar</button><button type="button" class="ghost" id="clearNo">Cancelar</button></span>`;
+  } else if (b.id === "clearYes"){
+    [...state.cands.keys()].forEach(delCand);
+    state.cands.clear(); state.open.clear();
+    verdict.data = null; verdict.sig = ""; verdict.error = "";
+    if (db && uid) db.doc(`data/users/${uid}/veredicto`).delete().catch(() => {});
+    $("clearWrap").innerHTML = `<button type="button" class="ghost danger" id="clearBtn">Borrar todo</button>`;
+    renderRank(); updateStale(); toast("Lista vaciada");
+  } else if (b.id === "clearNo"){
+    $("clearWrap").innerHTML = `<button type="button" class="ghost danger" id="clearBtn">Borrar todo</button>`;
+    updateButtons();
+  }
+});
+
+/* ---------- PDF ---------- */
+/* Las fuentes estándar del PDF solo cubren Latin-1: se reemplaza o simplifica el resto. */
+const PDF_MAP = { "→":"->", "←":"<-", "≥":">=", "≤":"<=", "−":"-", "‐":"-", "‑":"-", "✓":"sí", "✔":"sí", "✗":"no" };
+const PDF_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+function pdfSafe(v){
+  return Array.from(String(v ?? "").normalize("NFC")).map(ch => {
+    if (PDF_MAP[ch]) return PDF_MAP[ch];
+    const n = ch.codePointAt(0);
+    if (n === 10 || (n >= 32 && n < 127) || (n >= 160 && n < 256) || PDF_EXTRA.includes(ch)) return ch;
+    if (/\s/.test(ch)) return " ";
+    if (ch === "ł") return "l";
+    if (ch === "Ł") return "L";
+    const base = ch.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return /^[\x20-\x7e]+$/.test(base) ? base : "";
+  }).join("");
+}
+function buildPdf(list){
+  const doc = new window.jspdf.jsPDF({ orientation:"landscape", unit:"mm", format:"a4" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12, CW = W - M * 2;
+  const INK = [21,26,37], MUTED = [88,96,115], LINE = [214,218,227], HEAD = [233,236,242], WARN = [154,92,0], RED = [179,38,30];
+  const FILL = { good:[223,243,232], warn:[251,239,217], bad:[251,227,225] };
+  const TXT = { good:[27,117,71], warn:[154,92,0], bad:[179,38,30] };
+  const cfg = state.config, multi = list.length > 1;
+  let y = M;
+
+  const room = h => { if (y + h > H - M - 6){ doc.addPage(); y = M; } };
+  const text = (str, { size=9.5, color=INK, bold=false, gap=1.5, x=M, width=CW } = {}) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size);
+    const lh = size * 0.46;
+    doc.splitTextToSize(pdfSafe(str), width).forEach(line => {
+      room(lh);
+      doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); doc.setTextColor(...color);
+      doc.text(line, x, y + lh * 0.75); y += lh;
+    });
+    y += gap;
+  };
+  const heading = str => { room(18); y += 2; text(str, { size:13, bold:true, gap:2.5 }); };
+  const bullets = (title, arr, { numbered=false, color=INK, titleColor=MUTED } = {}) => {
+    if (!arr.length) return;
+    room(12); text(title, { size:9, bold:true, color:titleColor, gap:0.8 });
+    arr.forEach((item, i) => {
+      room(5);
+      if (numbered){ doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...MUTED); doc.text(`${i + 1}.`, M + 0.5, y + 3.4); }
+      else { doc.setFillColor(...MUTED); doc.circle(M + 1.6, y + 2, 0.5, "F"); }
+      text(item, { x:M + 5, width:CW - 5, gap:0.6, color });
+    });
+    y += 1.5;
+  };
+  const isStale = c => c.cfgKey && c.cfgKey !== cfgKey(cfg);
+
+  /* Encabezado del documento */
+  text(multi ? "Comparativa de candidatos" : "Evaluación de candidato", { size:19, bold:true, gap:2 });
+  text("Puesto: " + (cfg.puesto.trim() || "No especificado"), { gap:1 });
+  text(`Zona: ${cfg.zona.trim() || "No especificada"}  ·  Modalidad: ${cfg.modalidad}  ·  ${multi ? "Candidatos evaluados: " + list.length + "  ·  " : ""}Fecha: ${new Date().toLocaleDateString("es-AR")}`, { color:MUTED, gap:1 });
+  text("Pesos: " + CRITERIA.map(c => `${c.label} ${cfg.pesos[c.key]}`).join("  ·  "), { size:8.5, color:MUTED, gap:3 });
+
+  /* Comparativa y recomendación: solo con 2 o más candidatos */
+  if (multi){
+    doc.autoTable({
+      startY:y, margin:{ left:M, right:M, top:M, bottom:M + 6 },
+      head:[["#","Candidato","Total","Resultado", ...CRITERIA.map(c => c.label), "Alertas"].map(pdfSafe)],
+      body:list.map((c,i) => {
+        const ev = c.eval, t = totalOf(ev);
+        const sub = [ev.seniority_detectado + (ev.anios_experiencia != null ? `, ${ev.anios_experiencia} años` : ""), ev.ubicacion].join(" · ");
+        return [i + 1, `${ev.nombre}${isStale(c) ? " *" : ""}\n${sub}`, t.toFixed(1).replace(".", ","), bandLabel(t),
+          ...CRITERIA.map(k => scoreOf(ev, k.key) ?? "-"), ev.alertas.length].map(pdfSafe);
+      }),
+      theme:"grid",
+      styles:{ font:"helvetica", fontSize:8.5, cellPadding:1.8, textColor:INK, lineColor:LINE, lineWidth:0.2, valign:"middle", halign:"center", overflow:"linebreak" },
+      headStyles:{ fillColor:HEAD, textColor:INK, fontStyle:"bold", fontSize:7 },
+      columnStyles:{ 0:{ cellWidth:8 }, 1:{ cellWidth:58, halign:"left" }, 2:{ cellWidth:15, fontStyle:"bold", fontSize:10.5 }, 3:{ cellWidth:23 }, 12:{ cellWidth:14 } },
+      rowPageBreak:"avoid",
+      didParseCell:d => {
+        if (d.section !== "body") return;
+        const col = d.column.index, ev = list[d.row.index].eval;
+        let sc = null;
+        if (col === 2 || col === 3) sc = totalOf(ev);
+        else if (col >= 4 && col < 4 + CRITERIA.length) sc = scoreOf(ev, CRITERIA[col - 4].key);
+        if (sc !== null){ d.cell.styles.fillColor = FILL[band(sc)]; d.cell.styles.textColor = TXT[band(sc)]; }
+      },
+    });
+    y = doc.lastAutoTable.finalY + 3;
+    text("75 o más: Recomendado  ·  55 a 74: A evaluar  ·  menos de 55: Bajo ajuste. Puntajes sobre 100.", { size:8, color:MUTED, gap:1 });
+    if (list.some(isStale)) text("* Evaluado con un puesto, zona o modalidad anteriores. Conviene re-evaluar antes de decidir.", { size:8, color:WARN, gap:1 });
+
+    const v = verdict.data;
+    if (v){
+      y += 3; heading("Recomendación final: " + v.elegido);
+      if (verdict.sig !== verdictSig()) text("Atención: el ranking cambió después de generar esta recomendación.", { size:8.5, color:WARN });
+      if (v.titular) text(v.titular, { size:10.5, gap:2.5 });
+      bullets("POR QUÉ", v.motivos);
+      if (v.frente_al_resto){ room(12); text("FRENTE AL RESTO", { size:9, bold:true, color:MUTED, gap:0.8 }); text(v.frente_al_resto, { gap:3 }); }
+      if (v.alternativa) bullets("ALTERNATIVA", [`${v.alternativa.nombre}. ${v.alternativa.cuando}`]);
+      bullets("A VALIDAR EN LA ENTREVISTA", v.riesgos);
+      bullets("PRÓXIMOS PASOS", v.proximos_pasos);
+      bullets("POR QUÉ NO LOS DEMÁS", v.descartes.map(d => `${d.nombre}: ${d.motivo}`));
+    }
+    doc.addPage(); y = M;
+    text("Detalle por candidato", { size:15, bold:true, gap:3 });
+  }
+
+  /* Ficha de cada candidato: mismo contenido que el detalle en pantalla */
+  list.forEach((c, i) => {
+    const ev = c.eval, t = totalOf(ev), sw = sumWFor(ev);
+    if (multi && i > 0){ doc.addPage(); y = M; }
+    room(40);
+    text(multi ? `${i + 1}. ${ev.nombre}` : ev.nombre, { size:14, bold:true, gap:0.8 });
+    text(`${t.toFixed(1).replace(".", ",")} / 100  ·  ${bandLabel(t)}`, { size:11, bold:true, color:TXT[band(t)], gap:0.8 });
+    text([ev.seniority_detectado, ev.anios_experiencia != null ? ev.anios_experiencia + " años" : "", ev.ubicacion, ev.apps_zoho.join(", ")].filter(Boolean).join("  ·  "), { size:8.5, color:MUTED, gap:1.5 });
+    if (isStale(c)) text("Evaluado con un puesto, zona o modalidad anteriores. Conviene re-evaluar.", { size:8.5, color:WARN, gap:1.5 });
+    if (ev.resumen){ text("RESUMEN DEL PERFIL", { size:9, bold:true, color:MUTED, gap:0.8 }); text(ev.resumen, { gap:2.5 }); }
+    bullets("ALERTAS ROJAS", ev.alertas, { color:INK, titleColor:RED });
+
+    room(14); text("DESGLOSE POR CRITERIO", { size:9, bold:true, color:MUTED, gap:1.2 });
+    CRITERIA.forEach(k => {
+      const sc = scoreOf(ev, k.key), w = cfg.pesos[k.key] || 0, p = ev.puntajes[k.key];
+      doc.setFontSize(8.5);
+      const why = sc !== null && p.motivo ? doc.splitTextToSize(pdfSafe(p.motivo), CW) : [];
+      room(10 + why.length * 3.9);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...INK);
+      doc.text(pdfSafe(k.label), M, y + 3.2);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
+      const right = sc === null ? `sin evaluar · peso ${w}` : `${sc}/100 · peso ${w} · aporta ${(sw ? sc * w / sw : 0).toFixed(1).replace(".", ",")}`;
+      doc.text(pdfSafe(right), M + 120, y + 3.2, { align:"right" });
+      y += 4.6;
+      doc.setFillColor(...HEAD); doc.rect(M, y, 120, 1.8, "F");
+      if (sc !== null){ doc.setFillColor(...TXT[band(sc)]); doc.rect(M, y, Math.max(0.4, 120 * sc / 100), 1.8, "F"); }
+      y += 3.2;
+      if (why.length) text(p.motivo, { size:8.5, color:MUTED, gap:2.2 });
+      else if (sc === null) text("Este criterio no existía cuando se evaluó. Usá Re-evaluar para incluirlo.", { size:8.5, color:MUTED, gap:2.2 });
+      else y += 1.5;
+    });
+    y += 1.5;
+    bullets("PROS", ev.pros);
+    bullets("CONTRAS Y BRECHAS", ev.contras);
+    bullets("PREGUNTAS PARA LA ENTREVISTA", ev.preguntas, { numbered:true });
+  });
+
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++){
+    doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.text(pdfSafe("Evaluador de CVs Zoho · Puntajes generados con IA como apoyo a la selección"), M, H - 6);
+    doc.text(pdfSafe(`Página ${p} de ${pages}`), W - M, H - 6, { align:"right" });
+  }
+  return doc;
+}
+async function exportPdf(list){
+  if (!downloads || !list.length) return;
+  if (!window.jspdf?.jsPDF){ toast("No se pudo cargar el generador de PDF. Recargá la página."); return; }
+  try {
+    const data = buildPdf(list).output("blob");
+    const d = new Date(), fecha = [d.getFullYear(), String(d.getMonth() + 1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+    const quien = list.length === 1 ? "evaluacion-" + (list[0].eval.nombre.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "") || "candidato") : "comparativa-candidatos-zoho";
+    await downloads.save({ filename:`${quien}-${fecha}.pdf`, data });
+  } catch(e){
+    if (e?.code !== "declined"){ console.error(e); toast("No se pudo generar el PDF."); }
+  }
+}
+$("pdfBtn").onclick = () => exportPdf(sortedList().done.filter(c => c.estado === "listo"));
+
+/* ---------- CSV ---------- */
+$("csvBtn").onclick = async () => {
+  if (!downloads) return;
+  const { done } = sortedList();
+  const q = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
+  const head = ["Ranking","Nombre","Puntaje total","Clasificación", ...CRITERIA.map(c => `${c.label} (peso ${state.config.pesos[c.key]})`), "Seniority","Años exp.","Ubicación","Apps Zoho","Resumen","Pros","Contras","Alertas","Preguntas","Archivo"];
+  const rows = done.map((c,i) => {
+    const ev = c.eval, t = totalOf(ev);
+    return [i+1, ev.nombre, t.toFixed(1).replace(".",","), bandLabel(t), ...CRITERIA.map(k => scoreOf(ev, k.key) ?? ""),
+      ev.seniority_detectado, ev.anios_experiencia ?? "", ev.ubicacion, ev.apps_zoho.join(", "), ev.resumen,
+      ev.pros.join(" | "), ev.contras.join(" | "), ev.alertas.join(" | "), ev.preguntas.map((p,j) => `${j+1}. ${p}`).join(" | "), c.archivo];
+  });
+  const csv = "﻿" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n");
+  const fecha = new Date().toISOString().slice(0,10);
+  try { await downloads.save({ filename:`ranking-candidatos-zoho-${fecha}.csv`, data:csv }); }
+  catch(e){ if (e?.code !== "declined") toast("No se pudo generar la descarga."); }
+};
+
+/* ---------- Inicio ---------- */
+renderWeights(); bindConfig(); renderRank();
+
+(async () => {
+  const cl = window.claude;
+  if (!cl?.use){
+    $("saveText").textContent = "Sin guardado: este navegador no permite guardar datos";
+    $("saveDot").className = "dot off"; $("noSample").hidden = false; return;
+  }
+  const [s, d, dl, u] = await Promise.all(["sample","db","downloads","user"].map(n => cl.use(n).catch(() => null)));
+  sample = s; downloads = dl;
+  $("noSample").hidden = !!sample;
+  if (d && u){
+    try { uid = await u.id(); } catch(_){ uid = null; }
+    if (uid){
+      db = d;
+      try {
+        const cfgSnap = await db.doc(`data/users/${uid}/config`).get();
+        if (cfgSnap.exists){
+          const v = cfgSnap.data();
+          state.config.puesto = String(v.puesto || ""); state.config.zona = String(v.zona || "");
+          state.config.pesosPara = String(v.pesosPara || ""); state.config.pesosMotivo = String(v.pesosMotivo || "");
+          if (state.config.pesosMotivo && state.config.pesosPara === state.config.puesto.trim()) showWAuto("Pesos sugeridos para este puesto. " + state.config.pesosMotivo);
+          state.config.modalidad = ["Híbrido","Presencial","Remoto"].includes(v.modalidad) ? v.modalidad : "Híbrido";
+          CRITERIA.forEach(c => { const n = Number(v.pesos?.[c.key]); if (Number.isFinite(n)) state.config.pesos[c.key] = n; });
+          $("puesto").value = state.config.puesto; $("zona").value = state.config.zona; $("modalidad").value = state.config.modalidad;
+          renderWeights();
+        }
+        const snap = await candColl().get();
+        snap.docs.forEach(doc => {
+          const v = doc.data(); if (!v) return;
+          if (state.cands.has(v.id)) return;
+          state.cands.set(v.id, { id:v.id, archivo:v.archivo, texto:v.texto || "", estado:v.estado || "pendiente", error:v.error || "", eval:v.eval || null, cfgKey:v.cfgKey || "", creado:v.creado || 0 });
+        });
+        try {
+          const vs = await db.doc(`data/users/${uid}/veredicto`).get();
+          if (vs.exists){ const v = vs.data(); if (v?.data?.elegido){ verdict.data = { motivos:[], riesgos:[], proximos_pasos:[], descartes:[], ...v.data }; verdict.sig = String(v.sig || ""); verdict.fecha = Number(v.fecha) || 0; } }
+        } catch(_){}
+        setSaved(true);
+        $("saveText").textContent = state.cands.size ? `${state.cands.size} candidato${state.cands.size > 1 ? "s" : ""} guardado${state.cands.size > 1 ? "s" : ""}` : "Guardado en este navegador";
+      } catch(e){ setSaved(false, e); }
+    } else {
+      $("saveText").textContent = "Sin guardado en este navegador"; $("saveDot").className = "dot off";
+    }
+  } else {
+    $("saveText").textContent = "Sin guardado en esta vista"; $("saveDot").className = "dot off";
+  }
+  renderRank(); updateStale(); updateButtons();
+})();
+})();
+</script>
+
+</body></html>
